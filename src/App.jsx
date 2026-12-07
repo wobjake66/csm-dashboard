@@ -161,6 +161,7 @@ const COACHES = [
   {e:"trisha.stalnaker@thryv.com",n:"Trisha Stalnaker",    t:"Analytics Anonymous",       col:"#E03000"},
   {e:"aaron.taylor@thryv.com",  n:"Aaron Taylor",          t:"Team Aurorians",            col:"#5378FC"},
   {e:"newell.godwin@thryv.com", n:"Newell Godwin",         t:"The Newell Order",          col:"#7C3AED"},
+  {e:"ara.dutt@thryv.com",      n:"Ara Dutt",              t:"Team Dutt",                 col:"#0D9488"},
 ];
 
 const MANAGERS = [
@@ -173,6 +174,7 @@ const TEAM_COLS = {
   "White Wave Warriors":"#808080","Team Thryv-More(lli)":"#29355D",
   "Analytics Anonymous":"#E03000","Team Aurorians":"#5378FC",
   "The Newell Order":"#7C3AED",
+  "Team Dutt":"#0D9488",
 };
 
 const TEAM_LOGOS = {
@@ -267,6 +269,12 @@ const NAME_NORM = {
   "kim mcdonald":"Kim Mcdonald",
   "jake tayler":"Jake Tayler",
   "benjamin sypher":"Benjamin Sypher",
+  // Ara Dutt
+  "daniel bhatt":"Daniel Bhatt",
+  "giselle sharma":"Giselle Sharma",
+  "mona minz":"Mona Minz",
+  "jack kalra":"Jack Kalra",
+  "rachael sahni":"Rachael Sahni",
   // New hires
   "lawrence ortiz guitierrez":"Lawrence Ortiz Guitierrez",
   "luisa rivera":"Luisa Rivera",
@@ -350,6 +358,12 @@ const ROSTER = {
   "kim mcdonald":{c:"newell.godwin@thryv.com",t:"The Newell Order",r:"CSMII",reg:"US"},
   "jake tayler":{c:"newell.godwin@thryv.com",t:"The Newell Order",r:"CSMII",reg:"US"},
   "benjamin sypher":{c:"newell.godwin@thryv.com",t:"The Newell Order",r:"CSMII",reg:"US"},
+  // Ara Dutt's team — new (Dec 2026); region/role assumed, confirm
+  "daniel bhatt":{c:"ara.dutt@thryv.com",t:"Team Dutt",r:"CSMI",reg:"ANZ"},
+  "giselle sharma":{c:"ara.dutt@thryv.com",t:"Team Dutt",r:"CSMI",reg:"ANZ"},
+  "mona minz":{c:"ara.dutt@thryv.com",t:"Team Dutt",r:"CSMI",reg:"ANZ"},
+  "jack kalra":{c:"ara.dutt@thryv.com",t:"Team Dutt",r:"CSMI",reg:"ANZ"},
+  "rachael sahni":{c:"ara.dutt@thryv.com",t:"Team Dutt",r:"CSMI",reg:"ANZ"},
   // New hires (Nov 2026) — no data yet; role/region assumed, confirm
   "lawrence ortiz guitierrez":{c:"odirlm01@thryv.com",t:"The Dominican Dream Team",r:"CSMI",reg:"DR"},
   "luisa rivera":{c:"elizabeth.white@thryv.com",t:"White Wave Warriors",r:"CSMI",reg:"DR"},
@@ -5706,9 +5720,10 @@ function BobView({filterCoach, filterCSM, managerCoaches, bobRaw, mcChurn, bcChu
   // Newell Godwin's team has no Q2 / Q3 history in the dashboard, so hide those two tabs whenever the view is his
   // team: his own login, one of his CSMs' logins, or any filter that lands on him or his CSMs.
   const NEWELL_EMAIL = "newell.godwin@thryv.com";
-  const isNewellScope = filterCoach===NEWELL_EMAIL
-    || !!(filterCSM && (() => { const i = lk(norm(filterCSM)) || lk(filterCSM); return i && i.c===NEWELL_EMAIL; })())
-    || !!(managerCoaches && managerCoaches.length>0 && managerCoaches.every(c=>c===NEWELL_EMAIL));
+  const NO_HISTORY = [NEWELL_EMAIL, "ara.dutt@thryv.com"]; // teams with no Q2 / Q3 history
+  const isNewellScope = NO_HISTORY.includes(filterCoach)
+    || !!(filterCSM && (() => { const i = lk(norm(filterCSM)) || lk(filterCSM); return i && NO_HISTORY.includes(i.c); })())
+    || !!(managerCoaches && managerCoaches.length>0 && managerCoaches.every(c=>NO_HISTORY.includes(c)));
   const hiddenBobTab = t => isNewellScope && (t==="overview" || t==="q3final");
   const activeBobTab = hiddenBobTab(bobTab) ? "billing" : bobTab;
   const getDet = n => {
@@ -7934,6 +7949,13 @@ const USER_CREDS = {
   "5313e5bf17148de844ff74be3663d47c6e361ca469b30a36337701233c89a15e": {"name": "Tracy-Ann Gaudencio", "role": "csm"},
   "f7a13fbd11a5bebce6bfcd0b1666545ff83d11bc39eb2e39c5a19775508af495": {"name": "Warda Gul", "role": "csm"},
   "604bdba4ae56af689c9c920d4b367e3c8935d567050efc6975cdbc098830af06": {"name": "Zoltan Rudolf", "role": "csm"},
+  // Ara Dutt's team (Dec 2026)
+  "bfbbc7d8940c314e3b46b2432b59ac4db3fcab21945730f72869e28d8759e286": {"name": "Ara Dutt", "role": "coach"},
+  "ed9253c2fe833192c6aa6ef3067a8d1bd829f7e9b0e34c49c04a9b0a2e28687c": {"name": "Daniel Bhatt", "role": "csm"},
+  "c564c8d54a00a9eb71216838d498cfc86d4e06018608d91c1035e1689d100e2a": {"name": "Giselle Sharma", "role": "csm"},
+  "bf6d6530622f4e697ed1e27a50a85090cfb952eeaaa619c979836f659c46720e": {"name": "Mona Minz", "role": "csm"},
+  "298435ff505cb8c31f9c5eb0adb5893b8c7c8aa61e1cfddf873326fe24b221be": {"name": "Jack Kalra", "role": "csm"},
+  "0c77ed341492be1ab826c8e20d9ac3969dd8cfc81167531efac5412075800ad0": {"name": "Rachael Sahni", "role": "csm"},
 };
 
 function sha256(str) {
