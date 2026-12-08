@@ -169,6 +169,9 @@ const MANAGERS = [
   {id:"jake",   n:"Jake Baldwin",  coaches:["kendra.morelli@thryv.com","trisha.stalnaker@thryv.com","aaron.taylor@thryv.com"]},
 ];
 
+// Coaches who can also switch to another coach's team in their own (locked-down) coach view.
+const COACH_EXTRA_TEAMS = { "aaron.taylor@thryv.com": ["ara.dutt@thryv.com"] };
+
 const TEAM_COLS = {
   "The Dominican Dream Team":"#FF5000","Boyd Scouts":"#4A5D8C",
   "White Wave Warriors":"#808080","Team Thryv-More(lli)":"#29355D",
@@ -275,6 +278,7 @@ const NAME_NORM = {
   "mona minz":"Mona Minz",
   "jack kalra":"Jack Kalra",
   "rachael sahni":"Rachael Sahni",
+  "brandon rayneau":"Brandon Rayneau",
   // New hires
   "lawrence ortiz guitierrez":"Lawrence Ortiz Guitierrez",
   "luisa rivera":"Luisa Rivera",
@@ -364,6 +368,7 @@ const ROSTER = {
   "mona minz":{c:"ara.dutt@thryv.com",t:"Team Dutt",r:"CSMI",reg:"ANZ"},
   "jack kalra":{c:"ara.dutt@thryv.com",t:"Team Dutt",r:"CSMI",reg:"ANZ"},
   "rachael sahni":{c:"ara.dutt@thryv.com",t:"Team Dutt",r:"CSMI",reg:"ANZ"},
+  "brandon rayneau":{c:"ara.dutt@thryv.com",t:"Team Dutt",r:"CSMI",reg:"ANZ"},
   // New hires (Nov 2026) — no data yet; role/region assumed, confirm
   "lawrence ortiz guitierrez":{c:"odirlm01@thryv.com",t:"The Dominican Dream Team",r:"CSMI",reg:"DR"},
   "luisa rivera":{c:"elizabeth.white@thryv.com",t:"White Wave Warriors",r:"CSMI",reg:"DR"},
@@ -7956,6 +7961,7 @@ const USER_CREDS = {
   "bf6d6530622f4e697ed1e27a50a85090cfb952eeaaa619c979836f659c46720e": {"name": "Mona Minz", "role": "csm"},
   "298435ff505cb8c31f9c5eb0adb5893b8c7c8aa61e1cfddf873326fe24b221be": {"name": "Jack Kalra", "role": "csm"},
   "0c77ed341492be1ab826c8e20d9ac3969dd8cfc81167531efac5412075800ad0": {"name": "Rachael Sahni", "role": "csm"},
+  "2cdf8ea6075c80ecb3bde9d55433e51e2d4b524ea97d03d89bcc30e76c830771": {"name": "Brandon Rayneau", "role": "csm"},
 };
 
 function sha256(str) {
@@ -13605,7 +13611,15 @@ My question: ${aiCustom}`,
           </select>}
           {isCoachView&&(
             <>
-              <div style={{fontSize:13,fontWeight:600,color:"#29355D",padding:"4px 10px",borderRadius:8,background:"#F4F6FB",border:"0.5px solid rgba(41,53,93,.15)"}}>{userSession.name}'s Team</div>
+              {(()=>{
+                const own = COACHES.find(c=>String(c.n).replace(/[\u2018\u2019\u0060]/g,"'")===String(userSession.name).replace(/[\u2018\u2019\u0060]/g,"'"));
+                const extra = own ? (COACH_EXTRA_TEAMS[own.e]||[]) : [];
+                if (!own || extra.length===0) return <div style={{fontSize:13,fontWeight:600,color:"#29355D",padding:"4px 10px",borderRadius:8,background:"#F4F6FB",border:"0.5px solid rgba(41,53,93,.15)"}}>{userSession.name}'s Team</div>;
+                return <select value={filterCoach} onChange={e=>{setFilterCoach(e.target.value);setFilterCSM("");}}
+                  style={{fontSize:13,fontWeight:600,padding:"5px 10px",borderRadius:8,border:"0.5px solid rgba(41,53,93,.15)",background:"#F4F6FB",color:"#29355D",cursor:"pointer"}}>
+                  {[own.e,...extra].map(e=>{const c=COACHES.find(x=>x.e===e); return c?<option key={e} value={e}>{c.n}'s Team</option>:null;})}
+                </select>;
+              })()}
               <select value={filterCSM} onChange={e=>setFilterCSM(e.target.value)}
                 style={{fontSize:12,fontWeight:500,padding:"5px 10px",borderRadius:8,border:"0.5px solid "+(filterCSM?"#FF5000":"rgba(41,53,93,.15)"),background:"#F4F6FB",color:filterCSM?"#FF5000":"#29355D",cursor:"pointer"}}>
                 <option value="">All my CSMs</option>
