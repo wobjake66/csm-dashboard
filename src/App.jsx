@@ -11136,12 +11136,21 @@ function buildBillingBobRows(detailRows) {
     // started). Domo counts a blank in a completed month as $0, so an account with no billing in a completed month and
     // nothing billed since has cancelled — it must not be "paced" forward at its beginning amount (that hid every
     // cancel behind "No Change" while the Domo cancel total still showed them).
-    const endedUnbilled = !m3Real && !m2Real && (s3 || (s2 && !(m1Real && m1>0.005)));   // an explicit $0 in a closed month counts the same as a blank
+    // The month currently being billed (the latest one with any billing) is still OPEN: a blank or $0 there only means
+    // "hasn't billed yet", never a cancel — the account is assumed to bill again at its last closed-month amount (paced).
+    // An account is only a cancel when a CLOSED month (any month before the open one) ended at $0 after it had billed.
+    const EPS0 = 0.005;
+    const v1 = m1, v2 = m2, v3 = m3;
     let current, pacing, lastConfirmed;
-    if (m3Real) { current = m3; pacing = false; lastConfirmed = "Month 3"; }
-    else if (m2Real) { current = m2; pacing = false; lastConfirmed = "Month 2"; }
-    else if (endedUnbilled) { current = 0; pacing = false; lastConfirmed = s3 ? "No billing in Month 2" : "No billing in Month 1"; }
-    else if (m1Real) { current = m1; pacing = true; lastConfirmed = "Month 1"; }
+    if (s3) {
+      if (v3 > EPS0)      { current = v3; pacing = false; lastConfirmed = "Month 3"; }
+      else if (v2 > EPS0) { current = v2; pacing = true;  lastConfirmed = "Month 2 (Month 3 not billed yet)"; }
+      else                { current = 0;  pacing = false; lastConfirmed = "No billing in Month 2"; }
+    } else if (s2) {
+      if (v2 > EPS0)      { current = v2; pacing = false; lastConfirmed = "Month 2"; }
+      else if (v1 > EPS0) { current = v1; pacing = true;  lastConfirmed = "Month 1 (Month 2 not billed yet)"; }
+      else                { current = 0;  pacing = false; lastConfirmed = "No billing in Month 1"; }
+    } else if (m1Real) { current = m1; pacing = true; lastConfirmed = "Month 1"; }
     else { current = boq; pacing = true; lastConfirmed = "Beginning of Quarter"; }
 
     // Compare to the cent: summing lines in different orders leaves float noise (e.g. 759.42 vs 759.4200000001)
