@@ -279,6 +279,7 @@ const NAME_NORM = {
   "jack kalra":"Jack Kalra",
   "rachael sahni":"Rachael Sahni",
   "brandon rayneau":"Brandon Rayneau",
+  "annie daniel":"Annie Daniel",
   // New hires
   "lawrence ortiz guitierrez":"Lawrence Ortiz Guitierrez",
   "luisa rivera":"Luisa Rivera",
@@ -369,6 +370,7 @@ const ROSTER = {
   "jack kalra":{c:"ara.dutt@thryv.com",t:"Team Dutt",r:"CSMI",reg:"ANZ"},
   "rachael sahni":{c:"ara.dutt@thryv.com",t:"Team Dutt",r:"CSMI",reg:"ANZ"},
   "brandon rayneau":{c:"ara.dutt@thryv.com",t:"Team Dutt",r:"CSMI",reg:"ANZ"},
+  "annie daniel":{c:"ara.dutt@thryv.com",t:"Team Dutt",r:"CSMI",reg:"ANZ"},
   // New hires (Nov 2026) — no data yet; role/region assumed, confirm
   "lawrence ortiz guitierrez":{c:"odirlm01@thryv.com",t:"The Dominican Dream Team",r:"CSMI",reg:"DR"},
   "luisa rivera":{c:"elizabeth.white@thryv.com",t:"White Wave Warriors",r:"CSMI",reg:"DR"},
@@ -7962,6 +7964,7 @@ const USER_CREDS = {
   "298435ff505cb8c31f9c5eb0adb5893b8c7c8aa61e1cfddf873326fe24b221be": {"name": "Jack Kalra", "role": "csm"},
   "0c77ed341492be1ab826c8e20d9ac3969dd8cfc81167531efac5412075800ad0": {"name": "Rachael Sahni", "role": "csm"},
   "2cdf8ea6075c80ecb3bde9d55433e51e2d4b524ea97d03d89bcc30e76c830771": {"name": "Brandon Rayneau", "role": "csm"},
+  "2334b98bcb4ab2c5c9719b5c2d11d91304e6cac85e923dd88c1b603a18c0160b": {"name": "Annie Daniel", "role": "csm"},
 };
 
 function sha256(str) {
