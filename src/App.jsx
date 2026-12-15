@@ -455,7 +455,28 @@ function norm(n) {
   // pena". Try again with diacritics stripped before giving up.
   const stripped = stripDiacritics(key);
   if (stripped !== key && NAME_NORM[stripped]) return NAME_NORM[stripped];
+  const fz = fuzzyRosterName(stripped);
+  if (fz) return fz;
   return String(n||"").trim();
+}
+// Last-resort name match for a source export that spells a CSM differently from the roster (e.g. "Victor Moscoso
+// Fernandez" for "Victor Abner Moscoso Fernandez"): same first name, every word of the source name appears in exactly
+// ONE roster name. Unique matches only, so two similar names can never be merged. Results are cached.
+const _fuzzyNameCache = new Map();
+function fuzzyRosterName(key) {
+  if (_fuzzyNameCache.has(key)) return _fuzzyNameCache.get(key);
+  let out = null;
+  const toks = key.replace(/[.,()]/g," ").split(/\s+/).filter(Boolean);
+  if (toks.length >= 2) {
+    const hits = [];
+    for (const rk of Object.keys(ROSTER)) {
+      const rt = stripDiacritics(rk).split(/\s+/);
+      if (rt[0] === toks[0] && toks.every(t => rt.includes(t))) hits.push(rk);
+    }
+    if (hits.length === 1) out = NAME_NORM[hits[0]] || hits[0].replace(/\b\w/g, c=>c.toUpperCase());
+  }
+  _fuzzyNameCache.set(key, out);
+  return out;
 }
 function dispName(n) {
   if (!n) return n;
