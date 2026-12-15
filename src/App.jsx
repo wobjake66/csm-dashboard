@@ -7438,7 +7438,7 @@ function BobView({filterCoach, filterCSM, managerCoaches, bobRaw, mcChurn, bcChu
     const mov = (() => {
       const num = v => { const n = parseFloat(String(v??"").replace(/[$,]/g,"")); return isNaN(n) ? 0 : Math.abs(n); };
       const out = {has:false, inc:0, dec:0, can:0, byCsm:{}};
-      (billingMovementRaw||[]).forEach(r => {
+      [].forEach(r => { // Domo's monthly movement report is no longer used here — Increase/Decrease/Lost come from the account rows below
         const raw = String(r["CSM Name"]||"").trim();
         if (!raw) return;                              // coach / grand-total subtotal rows have no CSM name
         const csm = normalizeSFCsmName(raw);
@@ -7475,18 +7475,18 @@ function BobView({filterCoach, filterCSM, managerCoaches, bobRaw, mcChurn, bcChu
     // ── Per-CSM rollup ──
     const byCsm = {};
     scopedRows.forEach(r => {
-      if (!byCsm[r.csm]) byCsm[r.csm] = {name:r.csm, boq:0, current:0, qtdCurrent:0, accts:0, pacingCount:0, increaseCount:0, decreaseCount:0, cancelledCount:0, addedCount:0};
+      if (!byCsm[r.csm]) byCsm[r.csm] = {name:r.csm, boq:0, current:0, qtdCurrent:0, accts:0, pacingCount:0, increaseCount:0, decreaseCount:0, cancelledCount:0, addedCount:0, movInc:0, movDec:0, movCan:0};
       const g = byCsm[r.csm];
       g.boq+=r.boq; g.current+=r.current; g.qtdCurrent+=r.qtdCurrent; g.accts++;
       if (r.pacing) g.pacingCount++;
-      if (r.status==="Increase") g.increaseCount++;
-      if (r.status==="Decrease") g.decreaseCount++;
-      if (r.status==="Lost") g.cancelledCount++;
+      if (r.status==="Increase") { g.increaseCount++; g.movInc += r.current-r.boq; }
+      if (r.status==="Decrease") { g.decreaseCount++; g.movDec += r.boq-r.current; }
+      if (r.status==="Lost") { g.cancelledCount++; g.movCan += r.boq-r.current; }
       if (r.status==="Added") g.addedCount++;
     });
     const csmRows = Object.values(byCsm).map(g => {
       const cov = acctCoverageByCsm[norm(g.name)] || acctCoverageByCsm[g.name] || {activeAccts:0, reactiveAccts:0, cadenceAccts:0, onboardingAccts:0};
-      const mvg = mov.byCsm[g.name] || {inc:0,dec:0,can:0};
+      const mvg = {inc:g.movInc, dec:g.movDec, can:g.movCan};
       // With Domo's movement loaded, a CSM's paced current is simply beginning + Domo's own movements, so the
       // columns add up (BOQ + Increase + Decrease + Cancel = Paced Current). The account rows below are the
       // detail-sheet view of the same movement; a reconciliation line under each CSM shows how the two compare.
@@ -7591,7 +7591,7 @@ function BobView({filterCoach, filterCSM, managerCoaches, bobRaw, mcChurn, bcChu
             {l:"Added", desc:"New accounts added to the book this quarter", rows:addedRows, col:"#6d28d9", bg:"rgba(124,58,237,.06)"},
             {l:"Increase", desc:"Existing accounts whose revenue grew this quarter", rows:increaseRows, col:"#166534", bg:"rgba(22,163,74,.06)", mv:"inc"},
             {l:"Decrease", desc:"Existing accounts whose revenue dropped this quarter", rows:decreaseRows, col:"#991b1b", bg:"rgba(220,38,38,.06)", mv:"dec"},
-            {l:"Lost", desc:"Accounts that cancelled during the quarter", rows:lostRows, col:"#92400e", bg:"rgba(217,119,6,.06)", mv:"can"},
+            {l:"Lost", desc:"Accounts that billed earlier in the quarter, then had no billing in a completed month", rows:lostRows, col:"#92400e", bg:"rgba(217,119,6,.06)", mv:"can"},
             {l:"No change", desc:"Accounts whose revenue held steady this quarter", rows:noChangeRows, col:"#5f5e5a", bg:"rgba(41,53,93,.05)"},
           ].map(t=>{
             const statusKey = t.l==="No change" ? "No Change" : t.l;
@@ -7607,6 +7607,11 @@ function BobView({filterCoach, filterCSM, managerCoaches, bobRaw, mcChurn, bcChu
                   : <div style={{fontSize:24,fontWeight:600,color:t.col}}>{t.rows.length}</div>}
               <div style={{fontSize:13,color:t.col}}>{t.l}{t.mv && mov.has ? <span style={{opacity:.7}}> · from Domo</span> : t.l!=="No change" && <span style={{opacity:.7}}> · {t.rows.length} accounts</span>}</div>
               <div style={{fontSize:13,color:t.col,opacity:.6,marginTop:4,lineHeight:1.3}}>{t.desc}</div>
+              {t.mv && mov.has && (()=>{
+                const key = t.mv; const sgn = key==="inc" ? 1 : -1;
+                const tot = [0,1,2].map(i=>Object.values(mov.byCsm).reduce((s2,g2)=>s2+g2.m[i][key],0));
+                return <div style={{fontSize:12,color:t.col,opacity:.75,marginTop:6,lineHeight:1.3}}>{tot.map((v,i)=>"M"+(i+1)+" "+(sgn>0?"+":"-")+fmt$(v)).join(" · ")}</div>;
+              })()}
             </div>
             );
           })}
@@ -7748,7 +7753,7 @@ function BobView({filterCoach, filterCSM, managerCoaches, bobRaw, mcChurn, bcChu
                            return (
                              <div style={{padding:"8px 44px",fontSize:12,color:"#29355D",background:"rgba(41,53,93,.03)",lineHeight:1.6}}>
                                <b>Account rows:</b> Lost {lost.length} ({sg(amt("Lost"))}) · Decrease {dec.length} ({sg(amt("Decrease"))}) · Increase {inc.length} ({sg(inc.reduce((t,r)=>t+(r.current-r.boq),0))})
-                               {g && mov.has && mov.byCsm[g.name] && <> &nbsp;|&nbsp; <b>Domo:</b> Cancel {g.movCan?sg(g.movCan):"$0"} · Decrease {g.movDec?sg(g.movDec):"$0"} · Increase {g.movInc?sg(g.movInc):"$0"}</>}
+                               {g && mov.has && mov.byCsm[g.name] && <> &nbsp;|&nbsp; <b>Domo:</b> Cancel {g.movCan?sg(g.movCan):"$0"}{(()=>{const m=mov.byCsm[g.name].m; return m.some(x=>x.can) ? " ("+m.map((x,i)=>"M"+(i+1)+" -"+fmt$(x.can)).join(", ")+")" : "";})()} · Decrease {g.movDec?sg(g.movDec):"$0"} · Increase {g.movInc?sg(g.movInc):"$0"}</>}
                                <span style={{color:"#808080"}}> — Lost = no billing in a completed month; accounts that haven't billed yet this month are carried at their last billed amount.</span>
                              </div>
                            );
