@@ -7004,9 +7004,12 @@ function BobView({filterCoach, filterCSM, managerCoaches, bobRaw, mcChurn, bcChu
     const totalM1  = rows.reduce((s,r)=>s+(r.m1||0),0);
     const totalM2  = rows.reduce((s,r)=>s+(r.m2||0),0);
     const totalM3  = rows.reduce((s,r)=>s+(r.m3||0),0);
-    const m1RetAgg = totalBoq>0 ? totalM1/totalBoq : null;
-    const m2RetAgg = totalBoq>0 ? totalM2/totalBoq : null;
-    const m3RetAgg = totalBoq>0 ? totalM3/totalBoq : null;
+    // Domo's definitions: Month 1 = BoQ-weighted per-CSM figure; Months 2 and 3 = that month's revenue ÷ Month 1 revenue.
+    const m1w = rows.filter(r=>r.m1Ret!=null && r.boq>0);
+    const m1wb = m1w.reduce((s,r)=>s+r.boq,0);
+    const m1RetAgg = m1wb>0 ? m1w.reduce((s,r)=>s+r.m1Ret*r.boq,0)/m1wb : (totalBoq>0 ? totalM1/totalBoq : null);
+    const m2RetAgg = totalM1>0 ? totalM2/totalM1 : null;
+    const m3RetAgg = totalM1>0 ? totalM3/totalM1 : null;
 
     const sorted = [...rows].sort((a,b) => {
       const av = a[billingMonthlySort]??-999, bv = b[billingMonthlySort]??-999;
@@ -7416,7 +7419,10 @@ function BobView({filterCoach, filterCSM, managerCoaches, bobRaw, mcChurn, bcChu
     const totalBoq = scopedRows.reduce((s,r)=>s+r.boq, 0);
     const totalCurrentPaced = scopedRows.reduce((s,r)=>s+r.current, 0);
     const totalQtdConfirmed = scopedRows.reduce((s,r)=>s+r.qtdCurrent, 0);
-    const qtdRet = totalBoq>0 ? totalQtdConfirmed/totalBoq : null;
+    const scopedNamesB = new Set(scopedRows.map(r=>r.csm));
+    const domoRowsB = parseDomoSummaryRows(billingSummaryRaw);
+    const domoAgg = domoRetention(domoRowsB.filter(r=>scopedNamesB.has(r.csm)));
+    const qtdRet = domoAgg ? domoAgg.ret : (totalBoq>0 ? totalQtdConfirmed/totalBoq : null);
     const pacedRet = totalBoq>0 ? totalCurrentPaced/totalBoq : null;
     const monthOneOnly = scopedRows.length>0 && scopedRows.every(r=>r.monthOneOnly);
     const pacingRows = scopedRows.filter(r=>r.pacing);
@@ -7487,7 +7493,7 @@ function BobView({filterCoach, filterCSM, managerCoaches, bobRaw, mcChurn, bcChu
       const hasMov = mov.has && !!mov.byCsm[g.name];
       const detailCurrent = g.current;
       if (hasMov) g = {...g, current: g.boq + mvg.inc + mvg.dec + mvg.can, detailCurrent};
-      return {...g, movInc:mvg.inc, movDec:mvg.dec, movCan:mvg.can, net:g.current-g.boq, qtdRet: g.boq>0?g.qtdCurrent/g.boq:null, pacedRet: g.boq>0?g.current/g.boq:null,
+      return {...g, movInc:mvg.inc, movDec:mvg.dec, movCan:mvg.can, net:g.current-g.boq, qtdRet: (()=>{ const d = domoRetention(domoRowsB.filter(x=>x.csm===g.name)); return d ? d.ret : (g.boq>0?g.qtdCurrent/g.boq:null); })(), pacedRet: g.boq>0?g.current/g.boq:null,
         activeAccts:cov.activeAccts, reactiveAccts:cov.reactiveAccts, cadenceAccts:cov.cadenceAccts, onboardingAccts:cov.onboardingAccts};
     });
 
@@ -7527,9 +7533,9 @@ function BobView({filterCoach, filterCSM, managerCoaches, bobRaw, mcChurn, bcChu
         {/* QTD vs Pacing retention */}
         <div style={{display:"grid",gridTemplateColumns:"1.3fr 1.3fr 1fr 1fr 1fr",gap:10,marginBottom:14}}>
           <div style={{background:"#141A3D",borderRadius:10,padding:"14px 16px"}}>
-            <div style={{fontSize:13,textTransform:"uppercase",color:"rgba(255,255,255,.6)",fontWeight:500,marginBottom:6}}>{monthOneOnly?"Month 1 billed so far":"QTD retention (confirmed)"}</div>
+            <div style={{fontSize:13,textTransform:"uppercase",color:"rgba(255,255,255,.6)",fontWeight:500,marginBottom:6}}>{domoAgg ? (domoAgg.open===1 ? "Month 1 retention (in progress)" : "Retention — Month "+domoAgg.month+" (confirmed)") : (monthOneOnly?"Month 1 billed so far":"QTD retention (confirmed)")}</div>
             <div style={{fontSize:30,fontWeight:600,color:"#fff",lineHeight:1}}>{fmtPct(qtdRet)}</div>
-            <div style={{fontSize:13,color:"rgba(255,255,255,.55)",marginTop:6}}>{fmt$(totalQtdConfirmed)} billed of {fmt$(totalBoq)}{monthOneOnly?" · Month 1 in progress":""}</div>
+            <div style={{fontSize:13,color:"rgba(255,255,255,.55)",marginTop:6}}>{domoAgg ? (domoAgg.month===2 ? "Month 2 "+fmt$(domoAgg.rev)+" ÷ Month 1 "+fmt$(domoAgg.base)+" · Domo" : "Per Domo · "+fmt$(domoAgg.rev)+" billed of "+fmt$(domoAgg.boq)) : <>{fmt$(totalQtdConfirmed)} billed of {fmt$(totalBoq)}{monthOneOnly?" · Month 1 in progress":""}</>}</div>
           </div>
           <div style={{background:"#fff",border:"1.5px dashed #d97706",borderRadius:10,padding:"14px 16px"}}>
             <div style={{fontSize:13,textTransform:"uppercase",color:"#92400e",fontWeight:500,marginBottom:6}}>Pacing (full quarter)</div>
@@ -8339,7 +8345,7 @@ function WhatDoINeedToWinToday({csms=[], cadenceFull=[], callRaw=[], fiRows=[], 
 }
 
 function MyDashboard({csms=[], filterCoach="", filterCSM="", callData={},
-  churnAlerts=[], qamc=[], qass=[], domoBoq=[], q3BobCur=[], q3Supp=[], rawRev=[], cadenceFull=[], onNavigate=()=>{}, onSetTrendsTab=()=>{}, onSetBobTab=()=>{}, cerAssigned=[], cerCompleted=[], fiRows=[], sfBobRows=[], callRaw=[], emailToAcct={}, acctCoverageByCsm={}, billingBobRows=[], managerCoaches=null, noActivityRows=[]}) {
+  churnAlerts=[], qamc=[], qass=[], domoBoq=[], q3BobCur=[], q3Supp=[], rawRev=[], cadenceFull=[], onNavigate=()=>{}, onSetTrendsTab=()=>{}, onSetBobTab=()=>{}, cerAssigned=[], cerCompleted=[], fiRows=[], sfBobRows=[], callRaw=[], emailToAcct={}, acctCoverageByCsm={}, billingBobRows=[], billingSummaryRaw=[], managerCoaches=null, noActivityRows=[]}) {
   const [dashDateFilter, setDashDateFilter] = React.useState("today");
   const [dashCustomFrom, setDashCustomFrom] = React.useState("");
   const [dashCustomTo,   setDashCustomTo]   = React.useState("");
@@ -8606,7 +8612,8 @@ function MyDashboard({csms=[], filterCoach="", filterCSM="", callData={},
   const totalCur=bobRows.reduce((s,b)=>s+b.current,0);           // paced (carry-forward assumption included)
   const totalQtdCur=bobRows.reduce((s,b)=>s+b.qtdCurrent,0);      // confirmed-only, no pacing assumption
   const totalRet=totalBoq>0?totalCur/totalBoq:null;               // paced retention
-  const totalQtdRet=totalBoq>0?totalQtdCur/totalBoq:null;         // QTD (confirmed) retention
+  const _domoMy = domoRetention(parseDomoSummaryRows(billingSummaryRaw).filter(r=>new Set(bobRows.map(b=>b.csm)).has(r.csm)));
+  const totalQtdRet=_domoMy ? _domoMy.ret : (totalBoq>0?totalQtdCur/totalBoq:null);         // Domo's retention (last closed month)
   const retColor=r=>r==null?"#808080":r>=0.9095?"#16a34a":r>=0.845?"#d97706":"#dc2626";
   const pacingRowsMy = bobRows.filter(b=>b.pacing);
   const pacingCountMy = pacingRowsMy.length;
@@ -11208,6 +11215,43 @@ function buildBillingBobRows(detailRows) {
   return rows;
 }
 
+// ── Domo retention (source of truth) ────────────────────────────────────────────────────────────────
+// The Domo summary report defines the retention the team goes by: Month 1 retention is Domo's own per-CSM figure (weighted by
+// beginning-of-quarter), and Month 2 / Month 3 retention are that month's revenue divided by MONTH 1 revenue (confirmed against
+// every coach total in the report). "Current" retention is the last CLOSED month: Month 2 once Month 3 has started billing,
+// Month 1 once Month 2 has, and Month 1 (in progress) before that.
+function parseDomoSummaryRows(raw) {
+  const pf = v => { const n = parseFloat(String(v??"").replace(/[$,%]/g,"")); return isNaN(n) ? null : n; };
+  const swap = r => { const t = String(r||"").trim(); if (!t.includes(",")) return t; const [l,f] = t.split(",",2); return (f.trim()+" "+l.trim()).replace(/  +/g," ").trim(); };
+  const out = [];
+  (raw||[]).forEach(r => {
+    const nm = String(r["CSM Name"]||"").trim();
+    if (!nm) return; // coach subtotal / grand total rows have no CSM name
+    const boq = pf(r["Beginning of Quarter"]) || 0;
+    const m1 = pf(r["Month 1"]), m2 = pf(r["Month 2 Revenue"]), m3 = pf(r["Month 3 Revenue"]);
+    let r1 = pf(r["Month 1 Retention %"]);
+    if (r1!=null) { const exp = (m1!=null && boq>0) ? m1/boq : null; const asPct = String(r["Month 1 Retention %"]).includes("%"); r1 = asPct ? r1/100 : (exp==null ? (r1>3?r1/100:r1) : (Math.abs(r1-exp) <= Math.abs(r1/100-exp) ? r1 : r1/100)); }
+    out.push({csm: norm(swap(nm)) || swap(nm), boq, m1, m2, m3, r1});
+  });
+  return out;
+}
+function domoRetention(rows) {
+  if (!rows || rows.length===0) return null;
+  const sum = k => rows.reduce((t,r)=>t+(r[k]||0),0);
+  const boq = sum("boq"), m1 = sum("m1"), m2 = sum("m2"), m3 = sum("m3");
+  // The month currently being billed is the latest one that has billed anything (org-wide, like the source report).
+  const open = m3>0 ? 3 : (m2>0 ? 2 : 1);
+  const closed = open===3 ? 2 : 1;
+  if (closed===2) {
+    if (m1<=0) return null;
+    return {ret: m2/m1, month: 2, rev: m2, base: m1, baseLabel: "Month 1", boq, open};
+  }
+  const w = rows.filter(r=>r.r1!=null && r.boq>0);
+  const wb = w.reduce((t,r)=>t+r.boq,0);
+  if (wb<=0) return null;
+  return {ret: w.reduce((t,r)=>t+r.r1*r.boq,0)/wb, month: 1, rev: m1, base: boq, baseLabel: "beginning of quarter", boq, open};
+}
+
 function summarizeBillingBobByCsm(billingRows) {
   const byCsm = {};
   (billingRows||[]).forEach(r => {
@@ -12804,8 +12848,13 @@ function App() {
     [talkTimeRaw]
   );
   const billingBobByCsm = React.useMemo(
-    () => summarizeBillingBobByCsm(billingBobRows),
-    [billingBobRows]
+    () => {
+      const m = summarizeBillingBobByCsm(billingBobRows);
+      const dr = parseDomoSummaryRows(billingSummaryRaw);
+      Object.keys(m).forEach(k => { const d = domoRetention(dr.filter(r=>r.csm===k)); if (d) m[k].qtdRet = d.ret; });
+      return m;
+    },
+    [billingBobRows, billingSummaryRaw]
   );
   const noActivityRows = React.useMemo(
     () => mapNoActivity(noActivityRaw),
@@ -13726,7 +13775,7 @@ My question: ${aiCustom}`,
           {tab==="cadence"&&<CadenceView filterCoach={filterCoach} filterCSM={filterCSM} managerCoaches={managerCoaches} cadenceFull={cadenceFull} acctNameToAcct={acctNameToAcct}/>}
           {tab==="sf_cadence"&&<CadenceSFView filterCoach={filterCoach} filterCSM={filterCSM} managerCoaches={managerCoaches}/>}
           {tab==="no_activity"&&<NoActivityView rows={noActivityRows} filterCoach={filterCoach} filterCSM={filterCSM} managerCoaches={managerCoaches}/>}
-          {tab==="mydash"&&<MyDashboard csms={filteredCSMs} filterCoach={filterCoach} filterCSM={filterCSM} callData={callData} churnAlerts={churnAlerts} qamc={qamc||[]} qass={qass||[]} domoBoq={domoBoq||[]} q3BobCur={q3BobCur||[]} q3Supp={q3Supp||[]} rawRev={rawRev||[]} cadenceFull={cadenceFull||[]} onNavigate={setTab} onSetTrendsTab={setTrendsTab} onSetBobTab={setBobTab} cerAssigned={cerAssigned} cerCompleted={cerCompleted} fiRows={fiRows} sfBobRows={sfBobSource} callRaw={callRaw} emailToAcct={emailToAcct} acctCoverageByCsm={acctCoverageByCsm} billingBobRows={billingBobRows} managerCoaches={managerCoaches} noActivityRows={noActivityRows}/>}
+          {tab==="mydash"&&<MyDashboard csms={filteredCSMs} filterCoach={filterCoach} filterCSM={filterCSM} callData={callData} churnAlerts={churnAlerts} qamc={qamc||[]} qass={qass||[]} domoBoq={domoBoq||[]} q3BobCur={q3BobCur||[]} q3Supp={q3Supp||[]} rawRev={rawRev||[]} cadenceFull={cadenceFull||[]} onNavigate={setTab} onSetTrendsTab={setTrendsTab} onSetBobTab={setBobTab} cerAssigned={cerAssigned} cerCompleted={cerCompleted} fiRows={fiRows} sfBobRows={sfBobSource} callRaw={callRaw} emailToAcct={emailToAcct} acctCoverageByCsm={acctCoverageByCsm} billingBobRows={billingBobRows} billingSummaryRaw={billingSummaryRaw} managerCoaches={managerCoaches} noActivityRows={noActivityRows}/>}
         </div>
       )}
 
