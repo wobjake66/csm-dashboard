@@ -7588,7 +7588,7 @@ function BobView({filterCoach, filterCSM, managerCoaches, bobRaw, mcChurn, bcChu
         {/* Status breakdown */}
         <div style={{display:"grid",gridTemplateColumns:"repeat(5,1fr)",gap:8,marginBottom:14}}>
           {[
-            {l:"Added", desc:"New accounts added to the book this quarter", rows:addedRows, col:"#6d28d9", bg:"rgba(124,58,237,.06)"},
+            {l:"Added", desc:"New accounts — their first billed amount is added to the beginning-of-quarter total", rows:addedRows, col:"#6d28d9", bg:"rgba(124,58,237,.06)"},
             {l:"Increase", desc:"Existing accounts whose revenue grew this quarter", rows:increaseRows, col:"#166534", bg:"rgba(22,163,74,.06)", mv:"inc"},
             {l:"Decrease", desc:"Existing accounts whose revenue dropped this quarter", rows:decreaseRows, col:"#991b1b", bg:"rgba(220,38,38,.06)", mv:"dec"},
             {l:"Lost", desc:"Accounts that billed earlier in the quarter, then had no billing in a completed month", rows:lostRows, col:"#92400e", bg:"rgba(217,119,6,.06)", mv:"can"},
@@ -7603,7 +7603,9 @@ function BobView({filterCoach, filterCSM, managerCoaches, bobRaw, mcChurn, bcChu
               {t.mv && mov.has
                 ? <div style={{fontSize:24,fontWeight:600,color:t.col}}>{(mov[t.mv]>=0?"+":"-")+fmt$(mov[t.mv])}</div>
                 : t.l!=="No change"
-                  ? <div style={{fontSize:24,fontWeight:600,color:t.col}}>{netOf(t.rows)>=0?"+":""}{fmt$(netOf(t.rows))}</div>
+                  ? (t.l==="Added"
+                      ? <div style={{fontSize:24,fontWeight:600,color:t.col}}>+{fmt$(t.rows.reduce((a,r)=>a+r.boq,0))}</div>
+                      : <div style={{fontSize:24,fontWeight:600,color:t.col}}>{netOf(t.rows)>=0?"+":""}{fmt$(netOf(t.rows))}</div>)
                   : <div style={{fontSize:24,fontWeight:600,color:t.col}}>{t.rows.length}</div>}
               <div style={{fontSize:13,color:t.col}}>{t.l}{t.mv && mov.has ? <span style={{opacity:.7}}> · from Domo</span> : t.l!=="No change" && <span style={{opacity:.7}}> · {t.rows.length} accounts</span>}</div>
               <div style={{fontSize:13,color:t.col,opacity:.6,marginTop:4,lineHeight:1.3}}>{t.desc}</div>
@@ -8633,7 +8635,7 @@ function MyDashboard({csms=[], filterCoach="", filterCSM="", callData={},
     const cur=b.current;
     if (b.status==="Lost") { bobAlerts.push({csm:b.csm,acct:b.acct,type:"Cancel",boq:b.boq,cur:0}); totalCancelMrr+=b.boq; }
     else if (b.status==="Decrease") { bobAlerts.push({csm:b.csm,acct:b.acct,type:"Decrease",boq:b.boq,cur}); totalDecreaseMrr+=Math.abs(cur-b.boq); }
-    else if (b.status==="Increase" || b.status==="Added") { bobAlerts.push({csm:b.csm,acct:b.acct,type:"Increase",boq:b.boq,cur}); totalIncreaseCount++; totalIncreaseMrr+=(cur-b.boq); }
+    else if (b.status==="Increase") { bobAlerts.push({csm:b.csm,acct:b.acct,type:"Increase",boq:b.boq,cur}); totalIncreaseCount++; totalIncreaseMrr+=(cur-b.boq); }
   });
 
   const cancelAlerts=[...bobAlerts];
@@ -11192,8 +11194,22 @@ function buildBillingBobRows(detailRows) {
     // Compare to the cent: summing lines in different orders leaves float noise (e.g. 759.42 vs 759.4200000001)
     // that used to create phantom Increase/Decrease accounts worth $0.00.
     const EPS = 0.005;
+    // A brand-new account (nothing at beginning of quarter) joins the book the first month it bills: that first billed
+    // amount is added to the beginning-of-quarter total as its own baseline, so it doesn't inflate retention. Any later
+    // change is measured against that baseline as a normal increase / decrease / cancel.
+    let boqAdj = boq, addedMonth = 0;
+    if (!stable) {
+      const firstM = m1>EPS ? 1 : m2>EPS ? 2 : m3>EPS ? 3 : 0;
+      if (firstM) { addedMonth = firstM; boqAdj = [m1,m2,m3][firstM-1]; lastConfirmed = "New account — added Month "+firstM+" · "+lastConfirmed; }
+    }
     let status;
-    if (!stable && current>EPS) status = "Added";
+    if (addedMonth) {
+      if (Math.abs(current)<EPS) status = "Lost";
+      else if (current>boqAdj+EPS) status = "Increase";
+      else if (current<boqAdj-EPS) status = "Decrease";
+      else status = "Added";
+    }
+    else if (!stable && current>EPS) status = "Added";
     else if (boq>EPS && Math.abs(current)<EPS) status = "Lost";
     else if (current>boq+EPS) status = "Increase";
     else if (current<boq-EPS) status = "Decrease";
@@ -11207,7 +11223,7 @@ function buildBillingBobRows(detailRows) {
     const csm = normalizeSFCsmName ? normalizeSFCsmName(g.csmRaw) : (norm(lfSwap(g.csmRaw))||lfSwap(g.csmRaw));
     rows.push({
       csm, eid, account: g.account,
-      boq: Math.round(boq*100)/100,
+      boq: Math.round(boqAdj*100)/100, boqOrig: Math.round(boq*100)/100, addedMonth,
       current: Math.round(current*100)/100,
       qtdCurrent: Math.round(qtdCurrent*100)/100,
       status, pacing, lastConfirmed, monthOneOnly,
