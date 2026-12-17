@@ -170,6 +170,8 @@ const MANAGERS = [
 ];
 
 // Coaches who can also switch to another coach's team in their own (locked-down) coach view.
+// Coach-role logins with no team of their own: they get another coach's team (never the whole org).
+const COACH_VIEW_AS = { "derek zadoo": "ara.dutt@thryv.com" };
 const COACH_EXTRA_TEAMS = { "aaron.taylor@thryv.com": ["ara.dutt@thryv.com"] };
 
 const TEAM_COLS = {
@@ -7999,6 +8001,7 @@ const USER_CREDS = {
   "0c77ed341492be1ab826c8e20d9ac3969dd8cfc81167531efac5412075800ad0": {"name": "Rachael Sahni", "role": "csm"},
   "2cdf8ea6075c80ecb3bde9d55433e51e2d4b524ea97d03d89bcc30e76c830771": {"name": "Brandon Rayneau", "role": "csm"},
   "2334b98bcb4ab2c5c9719b5c2d11d91304e6cac85e923dd88c1b603a18c0160b": {"name": "Annie Daniel", "role": "csm"},
+  "df9b3513da9664872bcf3bb785ac9ebb7edf43fb6c0d3b0759c4783034ccd682": {"name": "Derek Zadoo", "role": "coach"},
 };
 
 function sha256(str) {
@@ -13598,7 +13601,8 @@ My question: ${aiCustom}`,
       // silently left filterCoach unset, which showed the ENTIRE org to a
       // coach instead of just their team (e.g. Mia O'Dirling / Mia O\u2019Dirling).
       const normApos = s => String(s||"").replace(/[\u2018\u2019\u0060]/g, "'");
-      const c = COACHES.find(c=>normApos(c.n)===normApos(user.name));
+      const c = COACHES.find(c=>normApos(c.n)===normApos(user.name))
+        || COACHES.find(c=>c.e===COACH_VIEW_AS[String(user.name||"").toLowerCase().trim()]);
       if (c) { setFilterCoach(c.e); setTab("mydash"); }
     }
   }}/>;
@@ -13715,9 +13719,10 @@ My question: ${aiCustom}`,
           {isCoachView&&(
             <>
               {(()=>{
-                const own = COACHES.find(c=>String(c.n).replace(/[\u2018\u2019\u0060]/g,"'")===String(userSession.name).replace(/[\u2018\u2019\u0060]/g,"'"));
+                const own = COACHES.find(c=>String(c.n).replace(/[\u2018\u2019\u0060]/g,"'")===String(userSession.name).replace(/[\u2018\u2019\u0060]/g,"'"))
+                  || COACHES.find(c=>c.e===COACH_VIEW_AS[String(userSession.name||"").toLowerCase().trim()]);
                 const extra = own ? (COACH_EXTRA_TEAMS[own.e]||[]) : [];
-                if (!own || extra.length===0) return <div style={{fontSize:13,fontWeight:600,color:"#29355D",padding:"4px 10px",borderRadius:8,background:"#F4F6FB",border:"0.5px solid rgba(41,53,93,.15)"}}>{userSession.name}'s Team</div>;
+                if (!own || extra.length===0) return <div style={{fontSize:13,fontWeight:600,color:"#29355D",padding:"4px 10px",borderRadius:8,background:"#F4F6FB",border:"0.5px solid rgba(41,53,93,.15)"}}>{own ? own.n : userSession.name}'s Team</div>;
                 return <select value={filterCoach} onChange={e=>{setFilterCoach(e.target.value);setFilterCSM("");}}
                   style={{fontSize:13,fontWeight:600,padding:"5px 10px",borderRadius:8,border:"0.5px solid rgba(41,53,93,.15)",background:"#F4F6FB",color:"#29355D",cursor:"pointer"}}>
                   {[own.e,...extra].map(e=>{const c=COACHES.find(x=>x.e===e); return c?<option key={e} value={e}>{c.n}'s Team</option>:null;})}
